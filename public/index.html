@@ -22,13 +22,14 @@
     </div>
     <div class="row">
       <input id="q" type="search" placeholder="Search title, artist, tag…" aria-label="Search" style="width: 280px">
+      <button id="tags-btn">Tags</button>
       <button class="primary" id="upload-btn">Upload .gp / .pdf</button>
       <input id="files" type="file" accept=".gp3,.gp4,.gp5,.gpx,.gp,.pdf" multiple hidden>
     </div>
   </div>
   <p id="msg" class="muted"></p>
   <table>
-    <thead><tr><th>Title</th><th>Tuning</th><th>Tempo</th><th style="width: 34%">Tags</th><th></th></tr></thead>
+    <thead><tr><th>Title</th><th style="width: 34%">Tags</th><th></th></tr></thead>
     <tbody id="list"></tbody>
   </table>
 </main>
@@ -61,6 +62,14 @@
     </div>
   </form>
 </dialog>
+<!-- no <form>: Enter in a tag's field renames it instead of closing the dialog -->
+<dialog id="tags-dlg" aria-labelledby="tags-dlg-h" style="width: min(480px, 96vw)">
+  <h2 id="tags-dlg-h">Tags</h2>
+  <p class="muted" style="margin-top: 0">Renaming or deleting a tag changes every tab that has it. Rename one to an existing tag to merge them.</p>
+  <ul id="tag-list" style="list-style: none; padding: 0"></ul>
+  <p id="tags-msg"></p>
+  <div class="row" style="justify-content: flex-end"><button id="tags-done">Done</button></div>
+</dialog>
 <script type="module">
 import { db } from '/db.js';
 import { alphaTab, tuningLabel, guitarTracks } from '/player.js';
@@ -74,11 +83,14 @@ const TRASH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" strok
 const PENCIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 // a tab tagged "drill" is listed under Drills, everything else under Songs; the hash keeps the list on Back
 const isDrill = t => splitTags(t.tags).some(s => s.toLowerCase() === 'drill');
-let drills = location.hash === '#drills', shown = [];
+const joinTags = tags => [...new Set(tags)].join(', ');
+const tabsN = n => `${n} tab${n == 1 ? '' : 's'}`;
+let drills = location.hash === '#drills', shown = [], all = [];
 
 async function load() {
   const { data, error } = await db.all('tabs');
-  if (error) { $('list').innerHTML = `<tr><td colspan="5">${err('Could not load your library', error)}</td></tr>`; return; }
+  if (error) { $('list').innerHTML = `<tr><td colspan="3">${err('Could not load your library', error)}</td></tr>`; return; }
+  all = data;
   const q = $('q').value.trim().toLowerCase();
   const match = data.filter(t => [t.title, t.artist, t.tags].some(s => (s ?? '').toLowerCase().includes(q)));
   for (const b of document.querySelectorAll('[data-view]')) {
@@ -90,16 +102,14 @@ async function load() {
     .sort((a, b) => (a.artist ?? '').localeCompare(b.artist ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
   // Map, not Object.groupBy: an artist like "311" would jump to the front of an object's keys
   $('list').innerHTML = [...Map.groupBy(shown, t => t.artist || '')].map(([artist, tabs]) =>
-    (artist ? `<tr class="group"><th colspan="5" scope="colgroup">${esc(artist)} <span class="muted">· ${tabs.length}</span></th></tr>` : '')
+    (artist ? `<tr class="group"><th colspan="3" scope="colgroup">${esc(artist)} <span class="muted">· ${tabs.length}</span></th></tr>` : '')
     + tabs.map(t => `
     <tr data-id="${t.id}">
       <td><a href="/tab.html?id=${t.id}">${esc(t.title)}</a></td>
-      <td class="muted">${esc(t.tuning)}</td>
-      <td class="muted">${t.tempo ?? ''}</td>
       <td class="tags" data-tags="${esc(t.tags)}">${splitTags(t.tags).map(s => `<span class="chip"><button class="tag" title="Show tabs tagged ${esc(s)}">${esc(s)}</button><button class="untag" aria-label="Remove tag ${esc(s)}">×</button></span>`).join('')}<button class="chip add-tag" aria-label="Add tag to ${esc(t.title)}">+ tag</button></td>
       <td style="white-space: nowrap"><button class="edit icon" aria-label="Edit ${esc(t.title)}" title="Edit">${PENCIL}</button><button class="del icon" aria-label="Delete ${esc(t.title)}" title="Delete">${TRASH}</button></td>
     </tr>`).join('')).join('')
-    || `<tr><td colspan="5" class="muted">${q ? 'Nothing matches in this list.' : drills ? 'No drills yet. Tag a tab "drill", or upload one while this list is open.' : 'No songs yet. Upload a Guitar Pro file to start.'}</td></tr>`;
+    || `<tr><td colspan="3" class="muted">${q ? 'Nothing matches in this list.' : drills ? 'No drills yet. Tag a tab "drill", or upload one while this list is open.' : 'No songs yet. Upload a Guitar Pro file to start.'}</td></tr>`;
 }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
   drills = b.dataset.view === 'drills';
@@ -108,10 +118,47 @@ document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
 });
 
 async function saveTags(td, tags) {
-  const { error } = await db.update('tabs', td.closest('tr').dataset.id, { tags: [...new Set(tags)].join(', ') });
+  const { error } = await db.update('tabs', td.closest('tr').dataset.id, { tags: joinTags(tags) });
   if (error) $('msg').innerHTML = err('Could not save tags', error);
   load();
 }
+
+// ---------- tag manager ----------
+
+function renderTags() {
+  const count = new Map();
+  for (const t of all) for (const s of splitTags(t.tags)) count.set(s, (count.get(s) ?? 0) + 1);
+  $('tag-list').innerHTML = [...count].sort(([a], [b]) => a.localeCompare(b)).map(([s, n]) => `
+    <li class="row" data-tag="${esc(s)}" data-n="${n}" style="flex-wrap: nowrap; margin-bottom: 6px">
+      <input value="${esc(s)}" aria-label="Rename tag ${esc(s)}" style="flex: 1; min-width: 0">
+      <span class="muted" style="white-space: nowrap">${tabsN(n)}${s.toLowerCase() === 'drill' ? ' · marks drills' : ''}</span>
+      <button class="del icon" aria-label="Delete tag ${esc(s)}" title="Delete">${TRASH}</button>
+    </li>`).join('') || '<li class="muted">No tags yet.</li>';
+}
+// Swaps `from` for `to` on every tab that has it: '' deletes it, an existing name merges into it, commas make several.
+// One at a time, each from freshly loaded tags, so two quick edits can't overwrite each other.
+let retagging = Promise.resolve();
+const retag = (from, to) => (retagging = retagging.then(async () => {
+  // ponytail: one request per tab, fine for a personal library; a bulk update endpoint if it ever isn't
+  const results = await Promise.all(all.filter(t => splitTags(t.tags).includes(from)).map(t =>
+    db.update('tabs', t.id, { tags: joinTags(splitTags(t.tags).flatMap(s => s === from ? splitTags(to) : [s])) })));
+  const error = results.find(r => r.error)?.error;
+  $('tags-msg').innerHTML = error ? err('Could not save every tab', error) : '';
+  await load();
+  renderTags();
+}));
+$('tags-btn').onclick = () => { $('tags-msg').textContent = ''; renderTags(); $('tags-dlg').showModal(); };
+$('tags-done').onclick = () => $('tags-dlg').close();
+// change fires on Enter or when the field loses focus
+$('tag-list').onchange = e => {
+  const tag = e.target.closest('li').dataset.tag;
+  if (!splitTags(e.target.value).length) return renderTags(); // clearing the name doesn't delete it: the trash does
+  if (joinTags(splitTags(e.target.value)) !== tag) retag(tag, e.target.value);
+};
+$('tag-list').onclick = e => {
+  const li = e.target.closest('button')?.closest('li');
+  if (li && confirm(`Remove the tag "${li.dataset.tag}" from ${tabsN(li.dataset.n)}? The tabs stay.`)) retag(li.dataset.tag, '');
+};
 $('list').addEventListener('click', async e => {
   const btn = e.target.closest('button'), td = e.target.closest('td.tags');
   if (!btn) return;

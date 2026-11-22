@@ -2,7 +2,7 @@
 
 A small web app for practicing guitar from Guitar Pro tabs:
 
-- **Library**: upload `.gp3` / `.gp4` / `.gp5` / `.gpx` / `.gp` files, then tag and search them. Songs are grouped by artist. Tabs tagged `drill` are listed separately under **Drills**, and anything uploaded while that list is open gets the tag. The pencil next to a tab edits its title and artist, which are then used on its page and when printing (the file itself is unchanged).
+- **Library**: upload `.gp3` / `.gp4` / `.gp5` / `.gpx` / `.gp` files, then tag and search them. Songs are grouped by artist. Tabs tagged `drill` are listed separately under **Drills**, and anything uploaded while that list is open gets the tag. The pencil next to a tab edits its title and artist, which are then used on its page and when printing (the file itself is unchanged). The **Tags** button lists every tag with how many tabs use it, to rename (or merge into another tag) or delete it on every tab at once.
 - **PDF import**: upload a PDF exported from Guitar Pro (standard notation + tab) and it's converted into a playable tab. You check the result before it's added. Scanned pages and screenshots can't be read.
 - **Player**: renders the tab and plays it back. You can set the speed in bpm, drag across bars to loop them, and turn on a metronome and count-in. The **Print** button opens a page-sized version of the current track to print or save as a PDF.
 - **Speed trainer**: loops the selected bars and raises the tempo every few loops, e.g. from 70% to 100% in 5% steps every 3 loops. A **Too fast** button drops back one step.

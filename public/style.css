@@ -42,6 +42,9 @@ button.chip.add-tag { padding: 0 9px; color: var(--muted); background: transpare
 .tag-input { font-size: 12px; padding: 1px 8px; width: 140px; border-radius: 99px; }
 button.icon { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-color: transparent; color: var(--muted); }
 button.del:hover:not(:disabled) { color: var(--danger); border-color: transparent; }
+button.edit:hover:not(:disabled) { color: var(--text); border-color: transparent; }
+/* artist heading above its tabs in the library */
+tr.group th { padding-top: 22px; font: 600 17px/1.3 var(--serif); letter-spacing: 0; text-transform: none; color: var(--text); }
 .error { color: var(--danger); }
 
 /* viewer */

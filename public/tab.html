@@ -169,6 +169,8 @@ const locked = n => n.hasBend || n.isHarmonic || n.isTrill || n.isDead || n.slid
 api.scoreLoaded.on(score => {
   if (ready) return;
   ready = true;
+  // the library's title and artist (which can be edited there) win over the file's, in the sheet and when printing
+  score.title = tab.title; score.artist = tab.artist ?? '';
   for (const [t, changes] of Object.entries(saved)) if (score.tracks[t]) apply(score.tracks[t].staves[0], changes, 'to');
   const guitars = guitarTracks(score);
   $('track').innerHTML = guitars.map(t => `<option value="${t.index}">${esc(t.name || `Track ${t.index + 1}`)} (${esc(tuningLabel(t.staves[0]))})</option>`).join('');

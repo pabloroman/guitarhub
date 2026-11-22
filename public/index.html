@@ -13,7 +13,13 @@
 </header>
 <main>
   <div class="row" style="justify-content: space-between; margin-bottom: 16px">
-    <h1>Library</h1>
+    <div class="row" style="gap: 16px">
+      <h1>Library</h1>
+      <div class="row" role="group" aria-label="Show">
+        <button class="toggle" data-view="songs">Songs <span class="muted"></span></button>
+        <button class="toggle" data-view="drills">Drills <span class="muted"></span></button>
+      </div>
+    </div>
     <div class="row">
       <input id="q" type="search" placeholder="Search title, artist, tag…" aria-label="Search" style="width: 280px">
       <button class="primary" id="upload-btn">Upload .gp / .pdf</button>
@@ -22,7 +28,7 @@
   </div>
   <p id="msg" class="muted"></p>
   <table>
-    <thead><tr><th>Title</th><th>Artist</th><th>Tuning</th><th>Tempo</th><th style="width: 34%">Tags</th><th></th></tr></thead>
+    <thead><tr><th>Title</th><th>Tuning</th><th>Tempo</th><th style="width: 34%">Tags</th><th></th></tr></thead>
     <tbody id="list"></tbody>
   </table>
 </main>
@@ -42,6 +48,19 @@
     </div>
   </form>
 </dialog>
+<dialog id="edit-dlg" aria-labelledby="edit-dlg-h" style="width: min(520px, 96vw)">
+  <form method="dialog">
+    <h2 id="edit-dlg-h">Edit tab</h2>
+    <div class="row">
+      <label>Title <input id="edit-title" required></label>
+      <label>Artist <input id="edit-artist"></label>
+    </div>
+    <div class="row" style="justify-content: flex-end; margin-top: 12px">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
 <script type="module">
 import { db } from '/db.js';
 import { alphaTab, tuningLabel, guitarTracks } from '/player.js';
@@ -52,23 +71,41 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`
 const err = (what, error) => `<span class="error">${esc(what)}: ${esc(error.message)}</span>`;
 const splitTags = s => (s ?? '').split(',').map(t => t.trim()).filter(Boolean);
 const TRASH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+const PENCIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+// a tab tagged "drill" is listed under Drills, everything else under Songs; the hash keeps the list on Back
+const isDrill = t => splitTags(t.tags).some(s => s.toLowerCase() === 'drill');
+let drills = location.hash === '#drills', shown = [];
 
 async function load() {
   const { data, error } = await db.all('tabs');
-  if (error) { $('list').innerHTML = `<tr><td colspan="6">${err('Could not load your library', error)}</td></tr>`; return; }
+  if (error) { $('list').innerHTML = `<tr><td colspan="5">${err('Could not load your library', error)}</td></tr>`; return; }
   const q = $('q').value.trim().toLowerCase();
-  const tabs = data.filter(t => [t.title, t.artist, t.tags].some(s => (s ?? '').toLowerCase().includes(q)))
+  const match = data.filter(t => [t.title, t.artist, t.tags].some(s => (s ?? '').toLowerCase().includes(q)));
+  for (const b of document.querySelectorAll('[data-view]')) {
+    const forDrills = b.dataset.view === 'drills';
+    b.ariaPressed = forDrills === drills;
+    b.lastElementChild.textContent = match.filter(t => isDrill(t) === forDrills).length;
+  }
+  shown = match.filter(t => isDrill(t) === drills)
     .sort((a, b) => (a.artist ?? '').localeCompare(b.artist ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
-  $('list').innerHTML = tabs.map(t => `
+  // Map, not Object.groupBy: an artist like "311" would jump to the front of an object's keys
+  $('list').innerHTML = [...Map.groupBy(shown, t => t.artist || '')].map(([artist, tabs]) =>
+    (artist ? `<tr class="group"><th colspan="5" scope="colgroup">${esc(artist)} <span class="muted">· ${tabs.length}</span></th></tr>` : '')
+    + tabs.map(t => `
     <tr data-id="${t.id}">
       <td><a href="/tab.html?id=${t.id}">${esc(t.title)}</a></td>
-      <td>${esc(t.artist)}</td>
       <td class="muted">${esc(t.tuning)}</td>
       <td class="muted">${t.tempo ?? ''}</td>
       <td class="tags" data-tags="${esc(t.tags)}">${splitTags(t.tags).map(s => `<span class="chip"><button class="tag" title="Show tabs tagged ${esc(s)}">${esc(s)}</button><button class="untag" aria-label="Remove tag ${esc(s)}">×</button></span>`).join('')}<button class="chip add-tag" aria-label="Add tag to ${esc(t.title)}">+ tag</button></td>
-      <td><button class="del icon" aria-label="Delete ${esc(t.title)}" title="Delete">${TRASH}</button></td>
-    </tr>`).join('') || `<tr><td colspan="6" class="muted">No tabs yet. Upload a Guitar Pro file to start.</td></tr>`;
+      <td style="white-space: nowrap"><button class="edit icon" aria-label="Edit ${esc(t.title)}" title="Edit">${PENCIL}</button><button class="del icon" aria-label="Delete ${esc(t.title)}" title="Delete">${TRASH}</button></td>
+    </tr>`).join('')).join('')
+    || `<tr><td colspan="5" class="muted">${q ? 'Nothing matches in this list.' : drills ? 'No drills yet. Tag a tab "drill", or upload one while this list is open.' : 'No songs yet. Upload a Guitar Pro file to start.'}</td></tr>`;
 }
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+  drills = b.dataset.view === 'drills';
+  history.replaceState(null, '', drills ? '#drills' : location.pathname);
+  load();
+});
 
 async function saveTags(td, tags) {
   const { error } = await db.update('tabs', td.closest('tr').dataset.id, { tags: [...new Set(tags)].join(', ') });
@@ -89,6 +126,19 @@ $('list').addEventListener('click', async e => {
     input.onblur = commit;
     btn.replaceWith(input);
     return input.focus();
+  }
+  if (btn.matches('.edit')) {
+    // edits the library row only: the file keeps its own title and artist
+    const t = shown.find(t => t.id === +btn.closest('tr').dataset.id), dlg = $('edit-dlg');
+    $('edit-title').value = t.title ?? '';
+    $('edit-artist').value = t.artist ?? '';
+    dlg.returnValue = '';
+    dlg.showModal();
+    await new Promise(res => dlg.addEventListener('close', res, { once: true }));
+    if (dlg.returnValue !== 'save') return;
+    const { error } = await db.update('tabs', t.id, { title: $('edit-title').value.trim() || t.title, artist: $('edit-artist').value.trim() });
+    if (error) $('msg').innerHTML = err('Could not save', error);
+    return load();
   }
   if (btn.matches('.del')) {
     const tr = btn.closest('tr');
@@ -150,7 +200,7 @@ $('files').onchange = async e => {
     const guitar = guitarTracks(score)[0];
     const title = score.title || name.replace(/\.\w+$/, '');
     let { data: rows, error } = await db.add('tabs', { title, artist: score.artist || '',
-      tuning: guitar ? tuningLabel(guitar.staves[0]) : '', tempo: score.tempo || null });
+      tuning: guitar ? tuningLabel(guitar.staves[0]) : '', tempo: score.tempo || null, tags: drills ? 'drill' : '' });
     if (!error) {
       ({ error } = await db.file.put(rows[0].id, bytes));
       if (error) await db.del('tabs', rows[0].id); // don't keep a row with no file to open

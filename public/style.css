@@ -45,6 +45,9 @@ button.del:hover:not(:disabled) { color: var(--danger); border-color: transparen
 button.edit:hover:not(:disabled) { color: var(--text); border-color: transparent; }
 /* artist heading above its tabs in the library */
 tr.group th { padding-top: 22px; font: 600 17px/1.3 var(--serif); letter-spacing: 0; text-transform: none; color: var(--text); }
+tr.group button, tr.group button:hover:not(:disabled) { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; }
+tr.group button::before { content: '▸'; display: inline-block; width: 1em; color: var(--muted); transition: transform .15s; }
+tr.group button[aria-expanded=true]::before { transform: rotate(90deg); }
 .error { color: var(--danger); }
 
 /* viewer */

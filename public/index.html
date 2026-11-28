@@ -101,10 +101,11 @@ async function load() {
   shown = match.filter(t => isDrill(t) === drills)
     .sort((a, b) => (a.artist ?? '').localeCompare(b.artist ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
   // Map, not Object.groupBy: an artist like "311" would jump to the front of an object's keys
+  // artists start folded, unless searching; tabs with no artist have no heading and always show
   $('list').innerHTML = [...Map.groupBy(shown, t => t.artist || '')].map(([artist, tabs]) =>
-    (artist ? `<tr class="group"><th colspan="3" scope="colgroup">${esc(artist)} <span class="muted">· ${tabs.length}</span></th></tr>` : '')
+    (artist ? `<tr class="group"><th colspan="3" scope="colgroup"><button class="fold" aria-expanded="${!!q}">${esc(artist)} <span class="muted">· ${tabs.length}</span></button></th></tr>` : '')
     + tabs.map(t => `
-    <tr data-id="${t.id}">
+    <tr data-id="${t.id}"${artist && !q ? ' hidden' : ''}>
       <td><a href="/tab.html?id=${t.id}">${esc(t.title)}</a></td>
       <td class="tags" data-tags="${esc(t.tags)}">${splitTags(t.tags).map(s => `<span class="chip"><button class="tag" title="Show tabs tagged ${esc(s)}">${esc(s)}</button><button class="untag" aria-label="Remove tag ${esc(s)}">×</button></span>`).join('')}<button class="chip add-tag" aria-label="Add tag to ${esc(t.title)}">+ tag</button></td>
       <td style="white-space: nowrap"><button class="edit icon" aria-label="Edit ${esc(t.title)}" title="Edit">${PENCIL}</button><button class="del icon" aria-label="Delete ${esc(t.title)}" title="Delete">${TRASH}</button></td>
@@ -162,6 +163,11 @@ $('tag-list').onclick = e => {
 $('list').addEventListener('click', async e => {
   const btn = e.target.closest('button'), td = e.target.closest('td.tags');
   if (!btn) return;
+  if (btn.matches('.fold')) {
+    btn.ariaExpanded = btn.ariaExpanded !== 'true';
+    for (let tr = btn.closest('tr').nextElementSibling; tr && !tr.matches('.group'); tr = tr.nextElementSibling) tr.hidden = btn.ariaExpanded !== 'true';
+    return;
+  }
   if (btn.matches('.tag')) { $('q').value = btn.textContent; return load(); }
   if (btn.matches('.untag')) return saveTags(td, splitTags(td.dataset.tags).filter(t => t !== btn.previousElementSibling.textContent));
   if (btn.matches('.add-tag')) {
